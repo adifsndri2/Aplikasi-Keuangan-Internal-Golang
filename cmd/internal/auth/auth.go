@@ -14,61 +14,50 @@ import (
 
 type Claims struct {
 	UID uint `json:"uid"`
-	Role string `json:"role"`
 	jwt.RegisteredClaims
 }
 
-func SeedAdmin(db *gorm.DB, email, pass string) {
-	var n int64
-	db.Model(&model.User{}).Where("role = ?", "admin").Count(&n)
-	if n > 0 {
-		return
-	}
-	h , _ := bcrypt.GenerateFromPassword([]byte(pass), bcrypt.DefaultCost)
-	db.Create(&model.User{Name: "admin", Email: email, PasswordHash: string(h), Role: "admin", IsActive: true})
-}
-
 func Login(db *gorm.DB, secret string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		var req struct {
+	return func (c *gin.Context){
+		var in struct {
 			Email string `json:"email"`
 			Password string `json:"password"`
 		}
-		if c.ShouldBindJSON(&req) != nil {
+		if c.ShouldBindJSON(&in) != nil {
 			c.JSON(400, gin.H{"error": "Input Tidak Valid"})
 			return
 		}
 		var u model.User
-		if db.Where("email = ?", req.Email).First(&u).Error != nil ||
-			bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(req.Password)) != nil {
-			c.JSON(401, gin.H{"error": "Email atau Password Salah"})
+		err := db.Where ("email = ? AND is_active = ?", strings.ToLower(strings.TrimSpace(in.Email)), true).First(&u).Error 
+		if err != nil ||bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)) != nil {
+			c.JSON(401, gin.H{"error" : "email atau password salah"})
 			return
 		}
-		if !u.IsActive {
-			c.JSON(403, gin.H{"error": "Akun Tidak Aktif"})
-			return
+		cl := Claims{UID: u.ID, RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(12 * time.Hour))}}
+		tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, cl).SignedString([]byte(secret))
+		if err != nil {
+			c.JSON(500, gin.H{"error": "Gagal Membuat Token"})
+			return	
 		}
-		claims := Claims{UID: u.ID, Role: u.Role, RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(8 * time.Hour))}}
-			tok, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
-		c.JSON(200, gin.H{"token": tok, "role": u.Role})
+		c.JSON(200, gin.H{"token" : tok, "user" : u})
 	}
 }
 
-func Required(db *gorm.DB, secret string) gin.HandlerFunc {
+func Require(db *gorm.DB, secret string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		raw := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
-		claims := &Claims{}
-		t, err := jwt.ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) {
+		raw, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ") 
+		var cl Claims
+		t, err := jwt.ParseWithClaims(raw, &cl, func(t *jwt.Token) (any, error) {
 			return []byte(secret), nil
 		}, jwt.WithValidMethods([]string{"HS256"}))
-		if err != nil || !t.Valid {
-			c.AbortWithStatusJSON(401, gin.H{"error": "Token Tidak Valid atau Kadaluarsa"})
+		if !ok || err != nil || !t.Valid {
+			c.AbortWithStatusJSON(401, gin.H{"error": "Token Tidak Valid"})
 			return
 		}
 		var u model.User
-		if db.First(&u, claims.UID).Error != nil || !u.IsActive {
-			c.AbortWithStatusJSON(403, gin.H{"error": "Akun Tidak Aktif"})
+		if db.First(&u, cl.UID).Error != nil || !u.IsActive {
+			c.AbortWithStatusJSON(401, gin.H{"error": "Token Tidak Valid"})
 			return
 		}
 		c.Set("uid", u.ID)
@@ -77,15 +66,22 @@ func Required(db *gorm.DB, secret string) gin.HandlerFunc {
 	}
 }
 
-func RequiredRole(roles ...string) gin.HandlerFunc {
+
+func AdminOnly() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		r := c.GetString("role")
-		for _, x := range roles {
-			if r == x {
-				c.Next()
-				return
-			}
+		if c.GetString("role") != "ADMIN" {
+			c.AbortWithStatusJSON(403, gin.H{"error" : "hanya Admin"})
+			return
 		}
-		c.AbortWithStatusJSON(403, gin.H{"error": "Akses Ditolak"})
 	}
+}
+
+func SeedAdmin(db *gorm.DB, email, password string) {
+	var n int64
+	db.Model(&model.User{}).Count(&n)
+	if n > 0 || email == "" || password == "" {
+		return
+	}
+	hash, _ := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	db.Create(&model.User{Email : strings.ToLower(email), Name : "Administrator", PasswordHash : string(hash), Role : "ADMIN", IsActive : true})
 }

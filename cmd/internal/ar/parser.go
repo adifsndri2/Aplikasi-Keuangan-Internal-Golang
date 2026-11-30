@@ -3,7 +3,8 @@ package ar
 import (
 	"strings"
 
-	"github.com/xuri/excelize/v2"
+	"github.com/shopspring/decimal"
+	"github.com/gin-gonic/gin"
 
 	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/cmd/internal/model"
 	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/cmd/internal/xl"
@@ -16,81 +17,129 @@ type Row struct {
 	Warnings []string
 }
 
-func Parse(path string) ([]Row, error) {
-	f, err := excelize.OpenFile(path)
-	if err != nil {
-		return nil, err
+func (r Row) Status() string {
+	switch{
+	case len(r.Errors) > 0 :
+		return "Error"
+	case len(r.Warnings) > 0 :
+		return "Warning"
 	}
-	defer f.Close()
+	return "Valid"
+}
 
-	rows, err := f.GetRows(f.GetSheetName(0))
-	if err != nil {
-		return nil, err
-	}
-	idx, err := xl.Header(rows,
-		"Number",
-		"Invoice Partner Display Name",
-		"Tax Number",
-		"Activities",
-		"Status",
-		"Payment Status",
-		"Invoice/Bill Date",
-		"Due Date",
-		"Untaxed Amount Signed",
-		"Total Signed",
-		"Total in Currency Signed",
-	)
-	if err != nil {
-		return nil, err
-	}
+func (r Row) Note() string {
+	return strings.Join(append(append([]string{}, r.Errors...), r.Warnings...), "; ")
+}
 
-	seen := map[string]bool{}
+func (r Row) View() gin.H {
+	d := r.Data
+	return gin.H{
+		"line": r.Line,
+		"document_no": d.DocumentNo,
+		"so_code": d.SOCode,
+		"partner_name": d.PartnerName,
+		"sales_name" : d.SalesName,
+		"creation_date": xl.FmDate(d.CreationDate),
+		"document_status" : d.DocumentStatus, 
+		"payment_status" : d.PaymentStatus,
+		"total_amount": d.TotalAmount.StringFixed(2),
+		"status" : r.Status(), 
+		"note" : r.Note(),
+	}
+}
+
+func Parse(path string) ([]Row, xl.Totals, error) {
+	sheet, err := xl.Open(path)
+	if err != nil {
+		return nil, xl.Totals{}, err
+	}
+	idx, err := xl.Header(sheet,
+		"Order Reference", 
+		"Creation Date",
+		"Costumer",
+		"Total",
+		"Status")
+
+	if err != nil {
+		return nil, xl.Totals{}, err
+	}
+	var tot xl.Totals
+	tot.File = xl.SumColoumn(sheet, idx, "Total")
 	var out []Row
-	for i, r := range rows[1:] {
-		row := Row{Line: i + 2}
-		d := &row.Data
-		d.DocumentNo = xl.Cell(r, idx, "Number")
-		if d.DocumentNo == "" {
+	seen := map[string]bool{}
+	for i, r := range sheet[1:] {
+		d := model.ARTransaction {
+			DocumentNo : xl.Cell(r, idx, "Order Reference")
+			PartnerName : xl.Cell(r, idx, "Costumer")
+			SalesName : xl.Cell(r, idx, "Salesperson")
+			DocumentStatus : xl.Cell(r, idx, "Status")
+		}
+		d.SOCode = xl.NormalizeSO(xl.Cell(r, idx, "Kode SO"))
+		if d.SOCode == "" {
+			d.SOCode = xl.NormalizeSO(d.DocumentNo)
+		}
+		if d.DocumentNo == "" && d.PartnerName == "" {
 			continue
 		}
-		if !strings.HasPrefix(d.DocumentNo, "INV/") {
-			row.Errors = append(row.Errors, "bukan customer invoice (prefix harus INV/)")
+		row := Row{Line: i + 2}
+		fail := func(m string) { row.Errors = append (row.Errors, m)}
+		warn := func(m string) { row.Warnings = append (row.Warnings, m)}
+
+		switch {
+		case d.DocumentNo == "" :
+			fail("Order Reference Kosong")
+		case seen[d.DocumentNo]:
+			fail("Order Reference Duplikat di File")
+		default:
+			seen[d.DocumentNo] = true
 		}
-		if seen[d.DocumentNo] {
-			row.Errors = append(row.Errors, "nomor duplikat di file")
+		if d.PartnerName == "" {
+			fail("Costumer Kosong")
 		}
-		seen[d.DocumentNo] = true
-		d.PartnerName = xl.Cell(r, idx, "Invoice Partner Display Name")
-		d.IsInternal = strings.HasPrefix(strings.ToLower(d.PartnerName), "internal")
-		if d.IsInternal {
-			row.Warnings = append(row.Warnings, "partner internal, dikecualikan dari laporan")
+		if d.DocumentStatus == "" {
+			fail("Status Kosong")
 		}
-		d.TaxNumber = xl.Cell(r, idx, "Tax Number")
-		d.Description = xl.Cell(r, idx, "Activities")
-		d.JournalStatus = xl.Cell(r, idx, "Status")
-		d.PaymentStatus = xl.Cell(r, idx, "Payment Status")
-		if d.PaymentStatus != "Paid" && d.PaymentStatus != "Not Paid" {
-			row.Errors = append(row.Errors, "payment status tidak dikenal")
-		}
+
 		var e error
-		if d.InvoiceDate, e = xl.Date(xl.Cell(r, idx, "Invoice/Bill Date")); e != nil {
-			row.Errors = append(row.Errors, e.Error())
+		if d.CreationDate, e = xl.Date(xl.Cell(r, idx, "Creation Date"));
+		e != nil {
+			fail("Creation Date tidak valid")
 		}
-		if d.DueDate, e = xl.Date(xl.Cell(r, idx, "Due Date")); e != nil {
-			row.Errors = append(row.Errors, e.Error())
-		} else if d.DueDate.Before(d.InvoiceDate) {
-			row.Warnings = append(row.Warnings, "due date sebelum tanggal invoice")
+		d.TotalAmount, e = xl.Money(xl.Cell(r, idx, "Creation Date"));
+		e != nil {
+			fail("Creation Date tidak valid")
 		}
-		if d.UntaxedAmount, e = xl.Money(xl.Cell(r, idx, "Untaxed Amount Signed")); e != nil {
-			row.Errors = append(row.Errors, "untaxed amount bukan angka")
+		d.TotalAmount, e = xl.Money(xl.Cell(r, idx, "Total"))
+		toalOK := e == nil
+
+		switch {
+			case !toalOK:
+				fail("Total bukan angka")
+			case d.TotalAmount.IsNegative():
+				warn("Total bernilai negatif")
+			case d.TotalAmount.LessThan(decimal.NewFromInt(1000)) :
+				warn ("Total Sangat Kecil, Cek Mata uang atau Salah Input")
 		}
-		if d.TotalAmount, e = xl.Money(xl.Cell(r, idx, "Total Signed")); e != nil {
-			row.Errors = append(row.Errors, "total bukan angka")
-		} else if d.TotalAmount.IsNegative() {
-			row.Warnings = append(row.Warnings, "nilai negatif (credit note?)")
+
+		raw := xl.Cell(r,idx, "Payment Status")
+		var known bool
+		d.PaymentStatus, known = xl.PayStatus(raw)
+
+		switch {
+		case raw == "" :
+			warn("Payment Status Kosong, tampil -")
+		case !known:
+			warn("Payment Status tidak dikenal, tampil -")
 		}
-		d.CurrencyTotal, _ = xl.Money(xl.Cell(r, idx, "Total in Currency Signed"))
+
+		if d.SOCode == "" {
+			warn ("tidak ada kode SO, baris tidak dihitung di laporan")
+		}
+
+		tot.Row(d.TotalAmount, totalOK, len(row.Errors) > 0)
+		row.Data = d
 		out = append(out, row)
 	}
-	return out, nil
+	return out, tot, nil
+	
 }

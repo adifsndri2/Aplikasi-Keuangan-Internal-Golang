@@ -7,62 +7,60 @@ import (
 )
 
 type User struct {
-	ID uint `gorm:"primaryKey"`
-	Name string
-	Email string `gorm:"uniqueIndex;not null"`
-	PasswordHash string `json:"-"` 
-	Role string `gorm:"not null"` //admin dan user
-	IsActive bool `gorm:"default:true"`
-	CreatedAt time.Time
+	ID uint `gorm:"primaryKey" json:"id"`  
+	Email string `gorm:"size:120;uniqueIndex;not null" json:"email"`  
+	Name string `gorm:"size:100" json:"name"`  
+	PasswordHash string `gorm:"size:100;not null" json:"-"`  
+	Role string `gorm:"size:10;not null;default:USER" json:"role"` // ADMIN | USER  
+	IsActive bool `gorm:"not null;default:true" json:"is_active"`  
+	CreatedAt time.Time `json:"-"`
 }
 
 type ImportBatch struct {
 	ID uint `gorm:"primaryKey"`
-	Module string
-	FileName string
-	UploadedBy uint
+	Module string `gorm:"size:2"` //AP | AR
+	FileName string `gorm : "size:200"`
+	Status string `gorm : "size:12"` //preview atau commited
 	RowCount int
-	SuccessCount int
-	FailedCount int
-	Status string //preview atau commited
+	UpdatedBy uint
 	CreatedAt time.Time
 }
 
-type APTransaction struct {
-	ID uint `gorm:"primaryKey"`
-	DocumentNo string `gorm:"uniqueIndex;not null"`
-	VendorName string `gorm:"index"`
-	BuyerName string `gorm:"index"`
-	OrderDeadline time.Time `gorm:"index"`
-	Description string
-	SourceDocument string
-	PaymentStatus string `gorm:"index"`
-	DocumentTotal decimal.Decimal `gorm:"type:decimal(18,2)"`
-	DocumentStatus string `gorm:"index"`
-	ImportBatchID uint
+type ARTransaction struct {
+	ID uint `gorm:"primaryKey" json:"id"`
+	DocumentNo string `gorm:"size:50;uniqueIndex;not null" json:"document_no"`
+	SOCode string `gorm:"column:so_code;size:30;index" json:" so_code"`
+	PartnerName string `gorm:"size:150" json:"partner_name"`
+	SalesName string `gorm:"size:100;index" json:"sales_name"`
+	CreationDate time.Time `gorm:"type:date;index" json:"creation_date"`
+	DocumentStatus string `gorm:"size:40" json:"document_status"`
+	PaymentStatus string `gorm:"size:10" json:"payment_status"` //paid || not paid || Kosong
+	TotalAmount decimal.Decimal `gorm:"type:numeric(18,2)" json:"total_amount"`
+	ImportBatchID uint `json:"-"`
+	CreatedAt time.Time `json:"-"`
+	UpdatedAt time.Time `json:"-"`
 }
 
-type ARTransaction struct {
-	ID uint `gorm:"primaryKey"`
-	DocumentNo string `gorm:"uniqueIndex;not null"`
-	PartnerName string `gorm:"index"`
-	IsInternal bool
-	InvoiceDate	time.Time `gorm:"index"`
-	DueDate time.Time
-	TaxNumber string
-	Description string
-	UntaxedAmount decimal.Decimal `gorm:"type:decimal(18,2)"`
-	TotalAmount decimal.Decimal `gorm:"type:decimal(18,2)"`
-	CurrencyTotal decimal.Decimal `gorm:"type:decimal(18,2)"`
-	PaymentStatus string `gorm:"index"`
-	JournalStatus string
-	ImportBatchID uint
+type APTransaction struct {
+	ID uint `gorm:"primaryKey"m json:"id"`
+	DocumentNo string `gorm:"size:50;uniqueIndex;not null" json:"document_no"`
+	SOCode string `gorm:"column:so_code;size:30;index" json:" so_code"`
+	VendorName string `gorm:"size:150" json:"vendor_name"`
+	BuyerName string `gorm:"size:100" json:"buyer_name"`
+	OrderDeadline time.Time `gorm:"type:date;index" json:"order_deadline"`
+	DocumentStatus string `gorm:"size:40" json:"document_status"`
+	PaymentStatus string `gorm:"size:10" json:"payment_status"` //paid || not paid || Kosong
+	DocumentTotal decimal.Decimal `gorm:"type:decimal(18,2)" json:"document_total"`
+	ImportBatchID uint `json:"-"`
+	CreatedAt time.Time `json:"-"`
+	UpdatedAt time.Time `json:"-"`
 }
 
 type Report struct {
 	ID uint `gorm:"primaryKey"`
-	Type string
-	Result string //JSON dari reports.Table
+	Type string `gorm:"size:20;index"` //forecasting | profit-loss | cash-flow
+	Params string `gorm:"type:text"` //JSON dari reports.Params
+	Result string `gorm:"type:text"` //JSON dari reports.Table
 	CreatedBy uint
 	CreatedAt time.Time
 }

@@ -13,12 +13,37 @@ import (
 	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/cmd/internal/model"
 )
 
+const (
+	maxPreviewRows = 500
+	xlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+)
+
 type Handler struct {
 	DB *gorm.DB
 }
 
-func New(db *gorm.DB) *Handler {
-	return &Handler{DB: db}
+func New(db *gorm.DB) *Handler { return &Handler{DB: db} }
+
+func Head(s []string, n int) []string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+func existingNos(tx *gorm.DB, nos []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for i := 0; i < len(nos); i += 1000 {
+		var got []string
+		err := tx.Model(&model.APTransaction{}).Where("document_no IN ?", nos[i:min(i+1000, len(nos))]).Pluck("document_no", &got).Error
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range got {
+			out[n] = true
+		}
+	}
+	return out, nil
 }
 
 func (h *Handler) Preview(c *gin.Context) {
@@ -27,21 +52,32 @@ func (h *Handler) Preview(c *gin.Context) {
 		c.JSON(400, gin.H{"error": "File harus berupa .xlsx dan ukuran maksimal 5MB"})
 		return
 	}
-	b := model.ImportBatch{Module: "ap", FileName: fh.Filename, UploadedBy: uint(c.GetUint("uid")), Status: "PREVIEW"}
-	h.DB.Create(&b)
+	b := model.ImportBatch{Module: "ap", FileName: fh.Filename, Status: "PREVIEW", UpdatedBy: c.GetUint("uid"), }
+	if h.DB.Create(&b).Error != nil {
+		c.JSON(500, gin.H{"error": "Gagal membuat batch"})
+		return
+	}
+
 	path := fmt.Sprintf("storage/uploads/ap_%d.xlsx", b.ID)
-	if err := c.SaveUploadedFile(fh, path); err != nil {
+	if c.SaveUploadedFile(fh, path); err != nil {
 		c.JSON(500, gin.H{"error": "Gagal menyimpan file"})
 		return
 	}
-	rows, err := Parse(path)
+
+	rows, _, err := Parse(path)
 	if err != nil {
-		c.JSON(422, gin.H{"error": "Gagal membaca file: " + err.Error()})
+		c.JSON(422, gin.H{"error": err.Error()})
 		return
 	}
-	valid, invalid := 0, 0
+
+	valid, invalid := 0, 0, 0
 	var nos, errs, warns []string
+	views := make([]gin.H, 0, len(rows))
 	for _, r := range rows {
+		views = append(views, r.View())
+		if r.Data.SOCode == ""{
+			noSO++
+		}
 		if len(r.Errors) > 0 {
 			invalid++
 			errs = append(errs, fmt.Sprintf("Baris %d: %s", r.Line, strings.Join(r.Errors, "; ")))
@@ -53,6 +89,34 @@ func (h *Handler) Preview(c *gin.Context) {
 			warns = append(warns, fmt.Sprintf("Baris %d (%s): %s", r.Line, r.Data.DocumentNo, w))
 		}
 	}
+	truncated := len(views) > maxPreviewRows
+	if truncated {
+		views = views[:maxPreviewRows]
+	}
+	existing, err := existingNos(h.DB, nos)
+	if err != nil {
+		c.JSON(500, gin.H{"error": "Gagal memeriksa nomor dokumen yang sudah ada"})
+		return
+	}
+
+	h.db.Model(&b).Update("row_count", len(rows))
+	c.JSON(200, gin.H{
+		"batch_id": b.ID,
+		"valid": valid, "invalid": invalid,    "without_so": noSO,
+		"already_in_db": len(existing),    
+		"totals": gin.H{"file": tot.File.StringFixed(2),
+		"valid": tot.Valid.StringFixed(2),     
+		"rejected": tot.Rejected.StringFixed(2),
+		"matched": tot.Matched()},    
+		"rows": views, 
+		"rows_truncated": truncated,    
+		"errors": head(errs, 20), 
+		"warnings": head(warns, 20),
+	})
+}
+
+
+
 	var dup int64
 	h.DB.Model(&model.APTransaction{}).Where("document_no IN ?", nos).Count(&dup)
 	h.DB.Model(&b).Update("row_count", len(rows))
@@ -66,12 +130,6 @@ func (h *Handler) Preview(c *gin.Context) {
 	})
 }
 
-func head(s []string, n int) []string {
-	if len(s) > n {
-		return s[:n]
-	}
-	return s
-}
 
 func (h *Handler) Import(c *gin.Context) {
 	var in struct{ BatchID uint `json:"batch_id"` }
@@ -81,7 +139,7 @@ func (h *Handler) Import(c *gin.Context) {
 		c.JSON(400, gin.H{"error": "Batch ID Tidak Valid"})
 		return
 	}
-	rows, err := Parse(fmt.Sprintf("storage/uploads/ap_%d.xlsx", b.ID))
+	rows, _, err := Parse(fmt.Sprintf("storage/uploads/ap_%d.xlsx", b.ID))
 	if err != nil {
 		c.JSON(422, gin.H{"error": "Gagal membaca file: " + err.Error()})
 		return
