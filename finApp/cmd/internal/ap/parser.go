@@ -6,8 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
 
-	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/cmd/internal/model"
-	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/cmd/internal/xl"
+	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/finApp/cmd/internal/model"
+	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/finApp/cmd/internal/xl"
 )
 
 type Row struct {
@@ -40,6 +40,12 @@ func (r Row) View() gin.H {
 		"so_code" : d.SOCode, 
 		"vendor_name": d.VendorName, 
 		"buyer_name": d.BuyerName,
+		"order_deadline": xl.FmDate(d.OrderDeadline),
+		"document_status": d.DocumentStatus,
+		"payment_status": d.PaymentStatus,
+		"document_total": d.DocumentTotal.StringFixed(2),
+		"status": r.Status(),
+		"note": r.Note(),
 	}
 }
 
@@ -49,7 +55,13 @@ func Parse(path string) ([]Row,  xl.Totals, error) {
 		return nil, xl.Totals{}, err
 	}
 	idx, err := xl.Header(
-		sheet, "Order Reference", "Vendor", "Buyer", "Order Deadline", "Total", "Status")
+		sheet, 
+		"Order Reference", 
+		"Vendor", 
+		"Buyer", 
+		"Order Deadline", 
+		"Total", 
+		"Status")
 	if err != nil {
 		return nil, xl.Totals{}, err
 	}
@@ -91,9 +103,7 @@ func Parse(path string) ([]Row,  xl.Totals, error) {
 		if d.VendorName != "" && strings.EqualFold(d.VendorName, d.BuyerName) {
 			warn("Vendor dan Buyer Sama")
 		}
-		if d.VendorName != "" && strings.EqualFold(d.VendorName, d.BuyerName) {
-			warn("Vendor dan Buyer Sama")
-		}
+
 		var e error 
 		if d.OrderDeadline, e = xl.Date(xl.Cell(r, idx, "Order Deadline")); e != nil {
 			fail("Order Deadline Tidak Valid")
@@ -111,7 +121,7 @@ func Parse(path string) ([]Row,  xl.Totals, error) {
 
 		var known bool
 		if d.PaymentStatus, known = xl.PayStatus(xl.Cell(r, idx, "Source Document")); 
-		known {
+		!known {
 			warn ("Source Document bukan Paid atau Not Paid, Status bayar tampil -")
 		}
 

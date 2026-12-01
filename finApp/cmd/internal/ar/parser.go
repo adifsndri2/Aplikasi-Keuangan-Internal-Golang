@@ -6,8 +6,8 @@ import (
 	"github.com/shopspring/decimal"
 	"github.com/gin-gonic/gin"
 
-	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/cmd/internal/model"
-	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/cmd/internal/xl"
+	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/finApp/cmd/internal/model"
+	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/finApp/cmd/internal/xl"
 )
 
 type Row struct {
@@ -68,11 +68,11 @@ func Parse(path string) ([]Row, xl.Totals, error) {
 	var out []Row
 	seen := map[string]bool{}
 	for i, r := range sheet[1:] {
-		d := model.ARTransaction {
-			DocumentNo : xl.Cell(r, idx, "Order Reference")
-			PartnerName : xl.Cell(r, idx, "Costumer")
-			SalesName : xl.Cell(r, idx, "Salesperson")
-			DocumentStatus : xl.Cell(r, idx, "Status")
+		d := model.ARTransaction{
+			DocumentNo : xl.Cell(r, idx, "Order Reference"),
+			PartnerName : xl.Cell(r, idx, "Costumer"),
+			SalesName : xl.Cell(r, idx, "Salesperson"),
+			DocumentStatus : xl.Cell(r, idx, "Status"),
 		}
 		d.SOCode = xl.NormalizeSO(xl.Cell(r, idx, "Kode SO"))
 		if d.SOCode == "" {
@@ -105,15 +105,14 @@ func Parse(path string) ([]Row, xl.Totals, error) {
 		e != nil {
 			fail("Creation Date tidak valid")
 		}
-		d.TotalAmount, e = xl.Money(xl.Cell(r, idx, "Creation Date"));
-		e != nil {
+		if d.TotalAmount, e = xl.Money(xl.Cell(r, idx, "Creation Date")); e != nil {
 			fail("Creation Date tidak valid")
 		}
 		d.TotalAmount, e = xl.Money(xl.Cell(r, idx, "Total"))
-		toalOK := e == nil
+		totalOK := e == nil
 
 		switch {
-			case !toalOK:
+			case !totalOK:
 				fail("Total bukan angka")
 			case d.TotalAmount.IsNegative():
 				warn("Total bernilai negatif")

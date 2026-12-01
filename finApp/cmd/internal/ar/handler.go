@@ -23,7 +23,11 @@ func (h *Handler) Preview(c *gin.Context) {
 		c.JSON(400, gin.H{"error": "unggah file .xlsx maksimal 5 MB"})
 		return
 	}
-	b := model.ImportBatch{Module: "AR", FileName: fh.Filename, UploadedBy: c.GetUint("uid"), Status: "PREVIEW"}
+	b := model.ImportBatch{
+		Module: "AR", 
+		FileName: fh.Filename, 
+		UpdatedBy: c.GetUint("uid"), 
+		Status: "PREVIEW"}
 	h.db.Create(&b)
 	path := fmt.Sprintf("storage/uploads/ar_%d.xlsx", b.ID)
 	if err := c.SaveUploadedFile(fh, path); err != nil {
