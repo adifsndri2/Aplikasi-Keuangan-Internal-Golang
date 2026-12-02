@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
+
+	"financial-management/internal/model"
+	"financial-management/internal/xl"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-
-	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/cmd/internal/model"
 )
 
 const (
@@ -48,11 +48,11 @@ func existingNos(tx *gorm.DB, nos []string) (map[string]bool, error) {
 
 func (h *Handler) Preview(c *gin.Context) {
 	fh, err := c.FormFile("file")
-	if err != nil || !strings.HasSuffix(strings.ToLower(fh.Filename), ".xlsx") || fh.Size > 5<<20 {
-		c.JSON(400, gin.H{"error": "File harus berupa .xlsx dan ukuran maksimal 5MB"})
+	if err != nil || !strings.HasSuffix(strings.ToLower(fh.Filename), ".xlsx") || fh.Size > 10<<20 {
+		c.JSON(400, gin.H{"error": "File harus berupa .xlsx dan ukuran maksimal 10MB"})
 		return
 	}
-	b := model.ImportBatch{Module: "ap", FileName: fh.Filename, Status: "PREVIEW", UpdatedBy: c.GetUint("uid"), }
+	b := model.ImportBatch{Module: "AP", FileName: fh.Filename, Status: "PREVIEW", UpdatedBy: c.GetUint("uid"), }
 	if h.DB.Create(&b).Error != nil {
 		c.JSON(500, gin.H{"error": "Gagal membuat batch"})
 		return
@@ -64,13 +64,13 @@ func (h *Handler) Preview(c *gin.Context) {
 		return
 	}
 
-	rows, _, err := Parse(path)
+	rows, tot, err := Parse(path)
 	if err != nil {
 		c.JSON(422, gin.H{"error": err.Error()})
 		return
 	}
 
-	valid, invalid := 0, 0, 0
+	valid, invalid, noSO := 0, 0, 0
 	var nos, errs, warns []string
 	views := make([]gin.H, 0, len(rows))
 	for _, r := range rows {
@@ -102,7 +102,8 @@ func (h *Handler) Preview(c *gin.Context) {
 	h.db.Model(&b).Update("row_count", len(rows))
 	c.JSON(200, gin.H{
 		"batch_id": b.ID,
-		"valid": valid, "invalid": invalid,    "without_so": noSO,
+		"valid": valid, "invalid": invalid,
+		"without_so": noSO,
 		"already_in_db": len(existing),    
 		"totals": gin.H{"file": tot.File.StringFixed(2),
 		"valid": tot.Valid.StringFixed(2),     
@@ -116,99 +117,152 @@ func (h *Handler) Preview(c *gin.Context) {
 }
 
 
-
-	var dup int64
-	h.DB.Model(&model.APTransaction{}).Where("document_no IN ?", nos).Count(&dup)
-	h.DB.Model(&b).Update("row_count", len(rows))
-	c.JSON(200, gin.H{
-		"batch_id": b.ID,
-		"valid":    valid,
-		"invalid":  invalid,
-		"already_in_db": dup,
-		"errors":   head(errs, 20),
-		"warnings": head(warns, 20),
-	})
-}
-
-
-func (h *Handler) Import(c *gin.Context) {
-	var in struct{ BatchID uint `json:"batch_id"` }
+func (h *Handler) Commit(c *gin.Context) {
+	var in struct{ 
+		BatchID uint `json:"batch_id"`
+		Mode  string `json:"mode"` // append (default) | upsert 
+	}
 	var b model.ImportBatch
 	if c.ShouldBindJSON(&in) != nil || h.DB.First(&b, in.BatchID).Error != nil ||
-		b.Module != "ap" || b.Status != "PREVIEW" {
+		b.Module != "AP" || b.Status != "PREVIEW" {
 		c.JSON(400, gin.H{"error": "Batch ID Tidak Valid"})
+		return
+	}
+	if in.Mode != "" {
+		in.Mode = "append"
+	}
+	if in.Mode != "append" && in.Mode != "upsert" && in.Mode != "replace" {
+		c.JSON(400, gin.H{"error": "Mode tidak valid"})
+		return
+	}
+	if in.Mode == "replace" && c.GetString("role") != "ADMIN" {
+		c.JSON(403, gin.H{"error": "Hanya admin yang dapat menggunakan mode replace"})
 		return
 	}
 	rows, _, err := Parse(fmt.Sprintf("storage/uploads/ap_%d.xlsx", b.ID))
 	if err != nil {
-		c.JSON(422, gin.H{"error": "Gagal membaca file: " + err.Error()})
+		c.JSON(422, gin.H{"error": err.Error()})
 		return
 	}
+
 	var data []model.APTransaction
+	var nos []string
 	for _, r := range rows {
 		if len(r.Errors) == 0 {
 			r.Data.ImportBatchID = b.ID
 			data = append(data, r.Data)
+			nos = append(nos, r.Data.DocumentNo)
 		}
 	}
-	var inserted int64
+	if len(data) == 0 {
+		c.JSON(400, gin.H{"error": "Tidak ada data valid untuk diimpor"})
+		return
+	}
+	var updated, deleted, skipped int64
 	err = h.DB.Transaction(func(tx *gorm.DB) error {
-		if len(data) > 0 {
-			res := tx.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(&data, 100)
-			if res.Error != nil {
-				return res.Error
-			}
-			inserted = res.RowsAffected
+		conflict := clause.OnConflict{DoNothing: true}
+		switch in.Mode {
+			case "replace":
+				res := tx.Where("1=1").Delete(&model.APTransaction{})
+				if res.Error != nil {
+					return res.Error
+				}
+				deleted = res.RowsAffected
+				case "upsert":
+					ex, err := existingNos(tx, nos)
+					if err != nil {
+						return err
+					}
+					updated = int64(len(ex))
+					conflict = clause.OnConflict{
+						Columns: []clause.Column{{Name: "document_no"}},
+						DoUpdates: clause.AssignmentColumns([]string{"so_code", "vendor_name", "buyer_name", "order_deadline", "document_status", "payment_status", "document_total", "import_batch_id", "updated_at"
+					}),
+				}
+				default:
+					ex, err := existingNos(tx, nos)
+					if err != nil {
+						return err
+					}
+					skipped = int64(len(ex))
 		}
-		return tx.Model(&b).Updates(map[string]any{"status": "Comitted", "success_count": inserted, "failed_count": len(rows) - len(data)}).Error
+		if err := tx.Clauses(conflict).CreateInBatches(data, 500).Error; err != nil {
+			return err
+		}
+		return tx.Model(&b).Updates("status", "COMMITTED").Error
 	})
 	if err != nil {
 		c.JSON(500, gin.H{"error": "Gagal menyimpan data"})
 		return
 	}
-	c.JSON(200, gin.H{"inserted": inserted, "skipped_duplicates": int64(len(data)) - inserted})
+	c.JSON(200, gin.H{
+		"mode" : in.Mode, "inserted" : int64(len(data)) - updated - skipped, "updated" : updated, "skipped_duplicates" : skipped, "deleted" : deleted,
+	})
 }
 
 func (h *Handler) List(c *gin.Context) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	size, _ := strconv.Atoi(c.DefaultQuery("size", "25"))
+	page, size = max(1, page), max(1, min(size, 100))
+
 	q := h.DB.Model(&model.APTransaction{})
-	if s, err := time.Parse("2006-01-02", c.Query("start_date")); err == nil {
-		q = q.Where("order_deadline >= ?", s)
+	if v := strings.TrimSpace(c.Query("q")); v != "" {
+		q = q.Where("LOWER(document_no) LIKE ? ESCAPE '!'", xl.Like(v))
 	}
-	if e, err := time.Parse("2006-01-02", c.Query("end_date")); err == nil {
-		q = q.Where("order_deadline <= ?", e.AddDate(0, 0, 1))
+	if v := strings.TrimSpace(c.Query("party")); v != "" {
+		q = q.Where("LOWER(vendor_name) LIKE ? ESCAPE '!'", xl.Like(v))
 	}
-	if v := c.Query("vendor"); v != "" {
-		q = q.Where("vendor_name ILIKE ?", "%"+v+"%")
+	if v := strings.TrimSpace(c.Query("status")); v != "" {
+		q = q.Where("LOWER(document_status) LIKE ? ESCAPE '!'", xl.Like(v))
 	}
-	if v := c.Query("buyer"); v != "" {
-		q = q.Where("buyer_name ILIKE ?", "%"+v+"%")
-	}
-	if v := c.Query("status"); v != "" {
-		q = q.Where("document_status = ?", v)
-	}
-	if v := c.Query("payment_status"); v != "" {
+	switch v := c.Query("payment_status"); v {
+	case "paid", "unpaid" :
 		q = q.Where("payment_status = ?", v)
 	}
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	if page < 1 {
-		page = 1
-	}
-	if limit < 1 || limit > 100 {
-		limit = 20
-	}
-	var total int64
-	var items []model.APTransaction
-	q.Count(&total)
-	q.Order("order_deadline DESC").Offset((page - 1) * limit).Limit(limit).Find(&items)
-	c.JSON(200, gin.H{"total": total, "page": page, "items": items})
+	case "-" :
+		q = q.Where("COALESCE(payment_status, '') = ''")
 }
 
-func (h *Handler) Get(c *gin.Context) {
-	var t model.APTransaction
-	if h.DB.First(&t, c.Param("id")).Error != nil {
-		c.JSON(404, gin.H{"error": "Data Tidak Ditemukan"})
+if so := xl.NormalizeSO(c.Query("so")); so != "" {
+	q = q.Where("so_code = ?", so)
+}
+if v := xl.DateParam(c, "start_date"); v != "" {
+	q = q.Where("order_deadline >= ?", v)
+}
+if v := xl.DateParam(c, "end_date"); v != "" {
+	q = q.Where("order_deadline <= ?", v)
+}
+q = q.Session(&gorm.Session{})
+
+var total int64
+var items []model.APTransaction
+if err := q.Count(&total).Error; err != nil {
+	c.JSON(500, gin.H{"error": "Gagal menghitung total data"})
+	return
+}
+if err := q.Order("order_deadline DESC, id DESC").Limit(size).Offset((page - 1) * size).Find(&items).Error; err != nil {
+	c.JSON(500, gin.H{"error": "Gagal mengambil data"})
+	return
+}
+c.JSON(200, gin.H{
+	"items": items,
+	"total": total,
+	"page": page,
+	"per_page": size,
+})
+
+func (h *Handler) Template(c *gin.Context) {
+	b, err := xl.Template(
+		[]string{
+			"Priority", "Order Reference", "Vendor", "Buyer", "Order Deadline", "Activities", "Source Document", "Total", "Status"},
+		[]string{
+			"Normal", "P00001", "Vendor A", "Budi", "2026-02-15", "S00017 - Pembelian Lisensi", "Paid", "40000000", "Purchase Order"})
+
+	if err != nil {
+		c.JSON(500, gin.H{"error": "Gagal membuat template"})
 		return
 	}
-	c.JSON(200, t)
+	c.Header("Content-Disposition", `attachment; filename="ap_template.xlsx"`)
+	c.Data(200, xlsxType, b)
 }
+		

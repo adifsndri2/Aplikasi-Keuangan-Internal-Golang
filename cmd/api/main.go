@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"net/http"
 	"os"
 
 	"github.com/gin-gonic/gin"
@@ -13,47 +14,69 @@ import (
 	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/cmd/internal/ar"
 	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/cmd/internal/model"
 	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/cmd/internal/reports"
+	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/cmd/internal/config"
 )
 
+func cors(origin string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header().Set("Access-Control-Allow-Origin", origin)
+		c.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		c.Header().Set("Access-Control-Expose-Headers", "Content-Disposition")
+		c.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PATCH")
+		if c.Request.Method == http.MethodOptions {
+			c.AbortWithStatus(204)
+			return
+		}
+		c.Next()
+	}
+}
+
 func main() {
-	db, err := gorm.Open(postgres.Open(os.Getenv("DATABASE_URL")), &gorm.Config{})
+	cfg := config.Load()
+	db, err := gorm.Open(postgres.Open(cfg.DSN), &gorm.Config{})
 	if err != nil {
 		log.Fatal(err)
 	}
-	db.AutoMigrate(&model.User{}, &model.Report{}, &model.ImportBatch{}, &model.APTransaction{}, &model.ARTransaction{})
-	auth.SeedAdmin(db, os.Getenv("ADMIN_EMAIL"), os.Getenv("ADMIN_PASSWORD"))
-	secret := os.Getenv("JWT_SECRET")
+	if err := db.AutoMigrate(&model.User{}, &model.ImportBatch{}, &model.ARTransaction{}, &model.APTransaction{}, &model.Reports{}); err != nil {
+		log.Fatal(err)
+	}
+	auth.SeedAdmin(db, cfg.AdminEmail, cfg.AdminPassword)
+	if err := os.MkdirAll("storage/uploads", 0o755); err != nil {
+		log.Fatal(err)
+	}
+
 	r := gin.Default()
-	r.MaxMultipartMemory = 8 << 20 // 8 MiB
-	r.POST("/api/v1/auth/login", auth.Login(db, secret))
+	r.Use(cors(cfg.Origin))
+	v1 := r.Group("/api/v1")
+	v1.POST("/auth/login", auth.Login(db, cfg.JWTSecret))
+	api := v1.Group("", auth.Require(db, cfg.JWTSecret))
+	api.GET("/me", auth.Me(db))
 
-	api := r.Group("/api/v1", auth.Required(db, secret))
-	users := api.Group("/users", auth.RequiredRole("admin"))
-	users.GET("", auth.ListUsers(db))
-	users.POST("", auth.CreateUser(db))
-	users.PATCH("/:id", auth.PatchUser(db))
+	admin := api.Group("", auth.AdminOnly())
+	admin.GET("/users", auth.ListUsers(db))
+	admin.POST("/users", auth.CreateUser(db))
+	admin.PATCH("/users/:id", auth.PatchUser(db))
 
-	ap := ap.New(db)
-	api.POST("/ap/import/preview", ap.Preview)
-	api.POST("/ap/import/commit", ap.Import)
-	api.GET("/ap", ap.List)
-	api.GET("/ap/:id", ap.Get)
+	apH := ap.New(db)
+	api.GET("/ap/template", apH.Template)
+	api.POST("/ap/import/preview", apH.Preview)
+	api.POST("/ap/import/commit", apH.Commit)
+	api.GET("/ap", apH.List)
+	api.GET("/ap/:id", apH.Detail)
 
-	ar := ar.New(db)
-	api.POST("/ar/import/preview", ar.Preview)
-	api.POST("/ar/import/commit", ar.Commit)
-	api.GET("/ar", ar.List)
-	api.GET("/ar/:id", ar.Detail)
+	arH := ar.New(db)
+	api.GET("/ar/template", arH.Template)
+	api.POST("/ar/import/preview", arH.Preview)
+	api.POST("/ar/import/commit", arH.Commit)
+	api.GET("/ar", arH.List)
+	api.GET("/ar/:id", arH.Detail)
 
-	api.POST("/reports/forecasting/generate", reports.Generate(db, "forecasting"))
-	api.POST("/reports/profit-loss/generate", reports.Generate(db, "profit-loss"))
-	api.POST("/reports/cash-flow/generate", reports.Generate(db, "cash-flow"))
-	api.GET("/reports/:id", func(c *gin.Context) {
-		if t, ok := reports.Load(db, c.Param("id")); ok {
-			c.JSON(200, t)
-			return
-		}
-		c.JSON(404, gin.H{"error": "Laporan Tidak Ditemukan"})
-	})
-	log.Fatal(r.Run(":8080"))
+	rp := reports.New(db)
+	api.POST("/reports/profit-loss/generate", rp.Generate("profit-loss"))
+	api.POST("/reports/forecast/generate", rp.Generate("forecast"))
+	api.POST("/reports/cashflow/generate", rp.Generate("cashflow"))
+	api.GET("/reports/:id", rp.Get)
+	api.GET("/reports/:id/export", rp.Export)
+
+	log.Fatal(r.Run(":" + cfg.Port))
 }
