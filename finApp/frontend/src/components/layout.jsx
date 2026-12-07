@@ -1,37 +1,34 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth'
-import ReportNavigation from './reportNavigation'
 
 export default function Layout() {
-    const {role, logout} = useAuth()
-    const items = [['/', 'Dashboard'], ['/ap', 'Account Payable'], ['/ar', 'Account Receivable']]
-    const accountItems = [['/password', 'Ganti Password']]
+    const { user, role, logout } = useAuth()
+    const cls = ({ isActive }) => `nav${isActive ? ' active' : ''}`
+    const sub = ({ isActive }) => `nav sub${isActive ? ' active' : ''}`
 
-    if (role === 'ADMIN') accountItems.push(['/users', 'Kelola User'])
-        return (
-            <div className = 'shell'>
-                <aside className = 'side'>
-                    <div className = 'brand'>Financial Management</div>
-                    <nav aria-label="Primary">
-                        {items.map(([to, label]) => (
-                            <NavLink key = {to} to = {to} end = {to ==='/'} className = {({ isActive }) => (isActive ? 'on' : '')}>
-                                {label}
-                            </NavLink>
-                        ))}
-                        <ReportNavigation />
-                        {accountItems.map(([to, label]) => (
-                            <NavLink key = {to} to = {to} className = {({ isActive }) => (isActive ? 'on' : '')}>
-                                {label}
-                            </NavLink>
-                        ))}
-                    </nav>
-                    
-                    <div className = 'who'>
-                        Login Sebagai {role === 'admin' ? 'Admin' : 'User'} <button onClick = {logout}>Keluar</button>
-                    </div>
-                    </aside>
+    return (
+        <div className="shell">
+            <aside>
+                <div className="brand">Financial Management</div>
+                <NavLink to="/dashboard" className={cls}>Dashboard</NavLink>
+                <NavLink to="/ap" className={cls}>Account Payable</NavLink>
+                <NavLink to="/ar" className={cls}>Account Receivable</NavLink>
 
-                    <main className = 'main'> <Outlet /> </main>
-                    </div>
-        )
+                <div className="navlabel">Financial Report</div>
+                <NavLink to="/laporan/forecast" className={sub}>Laporan Forecasting</NavLink>
+                <NavLink to="/laporan/profit-loss" className={sub}>Laporan Laba Rugi</NavLink>
+                <NavLink to="/laporan/cashflow" className={sub}>Laporan Arus Kas</NavLink>
+
+                <NavLink to="/password" className={cls}>Ganti Password</NavLink>
+                {role === 'ADMIN' && <NavLink to="/user" className={cls}>Kelola User</NavLink>}
+
+                <div className="who">
+                    <div>{user?.name || user?.email}</div>
+                    <div className="mute">Login sebagai {role === 'ADMIN' ? 'Admin' : 'User'}</div>
+                    <button className="o" style={{ marginTop: 8, width: '100%' }} onClick={logout}>Keluar</button>
+                </div>
+            </aside>
+            <main className="main"><Outlet /></main>
+        </div>
+    )
 }

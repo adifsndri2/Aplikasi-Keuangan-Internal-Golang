@@ -1,23 +1,14 @@
-const cls = {
-    Paid : 'g', 
-    posted : 'g', 
-    'Not Paid' : 'y', 
-    RFQ : 's', 
-    'Purchase Order' : 's',
-    ADMIN : 'g',
-    USER : 's',
-    admin : 'g',
-    user : 's',
-    Aktif : 'g',
-    Nonaktif : 'y', 
-    Paid : 'g', 
-    posted : 'g', 
-    Valid : 'g',
-    Warning : 'y',
-    Error : 'e',
+const TONE = {
+    Valid: 'ok',
+    Paid : 'ok',
+    Aktif : 'ok',
+    Warning : 'warn',
+    'Not Paid' : 'warn',
+    Error: 'bad',
+    Nonaktif : 'bad',
 }
 
-export default function Badge({text}) {
-    return <span className = {`b ${cls[text] || 's'}`}>{text || '-'}</span>
-}
-
+export default function Badge({ text }) {
+    const t = text || '-'
+    return <span className={`badge ${TONE[t] || 'neutral'}`}> {t} </span>
+} 

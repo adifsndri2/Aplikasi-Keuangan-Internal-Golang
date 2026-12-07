@@ -56,7 +56,7 @@ func Parse(path string) ([]Row, xl.Totals, error) {
 	idx, err := xl.Header(sheet,
 		"Order Reference", 
 		"Creation Date",
-		"Costumer",
+		"Customer",
 		"Total",
 		"Status")
 
@@ -70,7 +70,7 @@ func Parse(path string) ([]Row, xl.Totals, error) {
 	for i, r := range sheet[1:] {
 		d := model.ARTransaction{
 			DocumentNo : xl.Cell(r, idx, "Order Reference"),
-			PartnerName : xl.Cell(r, idx, "Costumer"),
+			PartnerName : xl.Cell(r, idx, "Customer"),
 			SalesName : xl.Cell(r, idx, "Salesperson"),
 			DocumentStatus : xl.Cell(r, idx, "Status"),
 		}
@@ -94,7 +94,7 @@ func Parse(path string) ([]Row, xl.Totals, error) {
 			seen[d.DocumentNo] = true
 		}
 		if d.PartnerName == "" {
-			fail("Costumer Kosong")
+			fail("Customer Kosong")
 		}
 		if d.DocumentStatus == "" {
 			fail("Status Kosong")
@@ -103,9 +103,6 @@ func Parse(path string) ([]Row, xl.Totals, error) {
 		var e error
 		if d.CreationDate, e = xl.Date(xl.Cell(r, idx, "Creation Date"));
 		e != nil {
-			fail("Creation Date tidak valid")
-		}
-		if d.TotalAmount, e = xl.Money(xl.Cell(r, idx, "Creation Date")); e != nil {
 			fail("Creation Date tidak valid")
 		}
 		d.TotalAmount, e = xl.Money(xl.Cell(r, idx, "Total"))

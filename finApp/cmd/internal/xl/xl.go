@@ -43,7 +43,8 @@ func Header(rows [][]string, required ...string) (map[string]int, error) {
 
 	var missing []string
 	for _, n := range required {
-		if _, ok := idx[n]; !ok {
+		key := strings.ToLower(strings.TrimSpace(n))
+		if _, ok := idx[key]; !ok {
 			missing = append(missing, n)
 		}
 	}

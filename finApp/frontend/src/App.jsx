@@ -8,11 +8,11 @@ import AccountPayable from "./pages/ap"
 import AccountReceivable from "./pages/ar"
 import Reports from "./pages/report"
 import Users from "./pages/user"
-import ChangePassword from "./pages/changePassword"
+import ChangePassword from "./pages/changePassword" 
 
-function Protected({ admin }){
+function Protected({ admin }){  
   const { user, ready } = useAuth()
-  if (!ready) return <p classname='mute' style={{ padding: 24 }}> Memuat ... </p>
+  if (!ready) return <p className='mute' style={{ padding: 24 }}> Memuat ... </p>
   if (!user) return <Navigate to='/login' replace />
   if (admin && user.role !== 'ADMIN') return <Navigate to='/' replace />
   return <Layout> <Outlet /> </Layout>
@@ -27,9 +27,10 @@ export default function App() {
         <Route path ='/ap' element={<AccountPayable />} />
         <Route path ='/ar' element={<AccountReceivable />} />
         <Route path ='/laporan' element={<Navigate to='/laporan/forecast' replace />} />
-        <Route path='/laporan/forecast' element={<Report key='forecast' kind='forecast' />} />
-        <Route path='/laporan/profit-loss' element={<Report key='profit-loss' kind='profit-loss' />} />
-        <Route path='/laporan/cashflow' element={<Report key='cashflow' kind='cashflow' />} />
+        <Route path='/laporan/forecast' element={<Reports key='forecast' kind='forecast' />} />
+        <Route path='/laporan/profit-loss' element={<Reports key='profit-loss' kind='profit-loss' />} />
+        <Route path='/laporan/cashflow' element={<Reports key='cashflow' kind='cashflow' />} />
+        <Route path='/password' element={<ChangePassword />} />
       </Route>
       <Route element={<Protected admin />}>
         <Route path='/user' element={<Users />} />
