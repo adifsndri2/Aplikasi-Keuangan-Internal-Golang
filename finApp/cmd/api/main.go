@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/postgres"
@@ -18,11 +19,22 @@ import (
 )
 
 func cors(origin string) gin.HandlerFunc {
+	allowedOrigins := make(map[string]struct{})
+	for _, allowed := range strings.Split(origin, ",") {
+		if allowed = strings.TrimSpace(allowed); allowed != "" {
+			allowedOrigins[allowed] = struct{}{}
+		}
+	}
+
 	return func(c *gin.Context) {
-		c.Header("Access-Control-Allow-Origin", origin)
-		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
-		c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
-		c.Header("Access-Control-Expose-Headers", "Content-Disposition")
+		requestOrigin := c.GetHeader("Origin")
+		if _, ok := allowedOrigins[requestOrigin]; ok {
+			c.Header("Access-Control-Allow-Origin", requestOrigin)
+			c.Header("Vary", "Origin")
+			c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+			c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+			c.Header("Access-Control-Expose-Headers", "Content-Disposition")
+		}
 		if c.Request.Method == http.MethodOptions {
 			c.AbortWithStatus(204)
 			return
@@ -37,11 +49,13 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := db.AutoMigrate(&model.User{}, &model.ImportBatch{}, &model.ARTransaction{}, &model.Report{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.ImportBatch{}, &model.APTransaction{}, &model.ARTransaction{}, &model.Report{}); err != nil {
 		log.Fatal(err)
 	}
 
-	auth.SeedAdmin(db, cfg.AdminEmail, cfg.AdminPassword)
+	if err := auth.SeedAdmin(db, cfg.AdminEmail, cfg.AdminPassword, cfg.AdminPasswordSync); err != nil {
+		log.Fatal(err)
+	}
 	if err := os.MkdirAll("storage/uploads", 0o755); err != nil {
 		log.Fatal(err)
 	}
@@ -52,6 +66,7 @@ func main() {
 	v1.POST("/auth/login", auth.Login(db, cfg.JWTSecret))
 	api := v1.Group("", auth.Require(db, cfg.JWTSecret))
 	api.GET("/me", auth.Me(db))
+	api.PATCH("/me/password", auth.ChangePassword(db))
 
 	admin := api.Group("", auth.AdminOnly())
 	admin.GET("/users", auth.ListUsers(db))

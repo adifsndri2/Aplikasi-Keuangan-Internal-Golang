@@ -28,7 +28,7 @@ export default function Login() {
                 <input type='email' value={email} required autoFocus onChange={(e) => setEmail(e.target.value)} />
                 <label>Password</label> 
                 <input type='password' value={password} required onChange={(e) => setPassword(e.target.value)} /> 
-                <button className='p' style={{ marginTop: 16, width: '100%' }} disabled={busy}> {busy ? 'Masuk...' : 'Masuk'} 
+                <button className='p' style={{ marginTop: 16, width: '100%', justifyContent: 'center' }} disabled={busy}> {busy ? 'Masuk...' : 'Masuk'} 
                 </button> 
             </form> 
         </div> 

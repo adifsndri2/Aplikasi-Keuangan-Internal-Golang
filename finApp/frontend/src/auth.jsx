@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect ,useState } from "react";
-import {json, setToken, setOnUnauthorized} from "./api";
+import { Navigate } from "react-router-dom";
+import {getToken, json, setToken, setOnUnauthorized} from "./api";
 
 const Ctx = createContext(null)
 
@@ -30,3 +31,12 @@ export function AuthProvider({children}) {
     )
 }
 export const useAuth = () => useContext(Ctx)
+
+export function Protected({ children, admin = false }) {
+    const { user, role, ready } = useAuth()
+
+    if (!ready) return <div className="empty" role="status">Memeriksa sesi...</div>
+    if (!user) return <Navigate to="/login" replace />
+    if (admin && role !== "ADMIN") return <Navigate to="/" replace />
+    return children
+}

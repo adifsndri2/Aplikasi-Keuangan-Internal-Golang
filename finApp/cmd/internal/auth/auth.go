@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -9,7 +11,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
-	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/finApp/src/model"
+	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/finApp/cmd/internal/model"
 )
 
 type Claims struct {
@@ -18,9 +20,9 @@ type Claims struct {
 }
 
 func Login(db *gorm.DB, secret string) gin.HandlerFunc {
-	return func (c *gin.Context){
+	return func(c *gin.Context) {
 		var in struct {
-			Email string `json:"email"`
+			Email    string `json:"email"`
 			Password string `json:"password"`
 		}
 		if c.ShouldBindJSON(&in) != nil {
@@ -28,9 +30,9 @@ func Login(db *gorm.DB, secret string) gin.HandlerFunc {
 			return
 		}
 		var u model.User
-		err := db.Where ("email = ? AND is_active = ?", strings.ToLower(strings.TrimSpace(in.Email)), true).First(&u).Error 
-		if err != nil ||bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)) != nil {
-			c.JSON(401, gin.H{"error" : "email atau password salah"})
+		err := db.Where("email = ? AND is_active = ?", strings.ToLower(strings.TrimSpace(in.Email)), true).First(&u).Error
+		if err != nil || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)) != nil {
+			c.JSON(401, gin.H{"error": "email atau password salah"})
 			return
 		}
 		cl := Claims{UID: u.ID, RegisteredClaims: jwt.RegisteredClaims{
@@ -38,15 +40,15 @@ func Login(db *gorm.DB, secret string) gin.HandlerFunc {
 		tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, cl).SignedString([]byte(secret))
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Gagal Membuat Token"})
-			return	
+			return
 		}
-		c.JSON(200, gin.H{"token" : tok, "user" : u})
+		c.JSON(200, gin.H{"token": tok, "user": u})
 	}
 }
 
 func Require(db *gorm.DB, secret string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		raw, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ") 
+		raw, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
 		var cl Claims
 		t, err := jwt.ParseWithClaims(raw, &cl, func(t *jwt.Token) (any, error) {
 			return []byte(secret), nil
@@ -66,22 +68,54 @@ func Require(db *gorm.DB, secret string) gin.HandlerFunc {
 	}
 }
 
-
 func AdminOnly() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.GetString("role") != "ADMIN" {
-			c.AbortWithStatusJSON(403, gin.H{"error" : "hanya Admin"})
+			c.AbortWithStatusJSON(403, gin.H{"error": "hanya Admin"})
 			return
 		}
 	}
 }
 
-func SeedAdmin(db *gorm.DB, email, password string) {
-	var n int64
-	db.Model(&model.User{}).Count(&n)
-	if n > 0 || email == "" || password == "" {
-		return
+func SeedAdmin(db *gorm.DB, email, password string, syncPassword bool) error {
+	if syncPassword && (email == "" || password == "") {
+		return errors.New("ADMIN_EMAIL dan ADMIN_PASSWORD wajib diisi saat ADMIN_PASSWORD_SYNC=true")
 	}
-	hash, _ := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	db.Create(&model.User{Email : strings.ToLower(email), Name : "Administrator", PasswordHash : string(hash), Role : "ADMIN", IsActive : true})
+	if email == "" || password == "" {
+		return nil
+	}
+
+	email = strings.ToLower(strings.TrimSpace(email))
+	var existing model.User
+	err := db.Where("email = ?", email).First(&existing).Error
+	if err == nil {
+		if !syncPassword {
+			return nil
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		if err != nil {
+			return err
+		}
+		return db.Model(&existing).Update("password_hash", string(hash)).Error
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+
+	var count int64
+	if err := db.Model(&model.User{}).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		if syncPassword {
+			return fmt.Errorf("ADMIN_EMAIL %q tidak ditemukan di database", email)
+		}
+		return nil
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	return db.Create(&model.User{Email: email, Name: "Administrator", PasswordHash: string(hash), Role: "ADMIN", IsActive: true}).Error
 }
