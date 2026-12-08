@@ -7,7 +7,7 @@ import Dashboard from "./pages/dashboard"
 import AccountPayable from "./pages/ap"
 import AccountReceivable from "./pages/ar"
 import Reports from "./pages/report"
-import Users from "./pages/user"
+import Users from "./pages/users"
 
 function Protected({ admin }){  
   const { user, ready } = useAuth()
