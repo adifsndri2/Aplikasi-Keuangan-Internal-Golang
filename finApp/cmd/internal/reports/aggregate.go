@@ -13,7 +13,7 @@ import (
 
 func load(db *gorm.DB, from, to time.Time) (inc, exp []Line, warns []string, err error) {
 	var ar []model.ARTransaction
-	if err = db.Where("TRIM(COALESCE(so_code, '')) <> '' AND creation_date >= ? AND creation_date <= ?", from, to).Find(&ar).Error; err != nil {
+	if err = db.Where("creation_date >= ? AND creation_date <= ?", from, to).Find(&ar).Error; err != nil {
 		return
 	}
 	for _, r := range ar {
@@ -29,7 +29,7 @@ func load(db *gorm.DB, from, to time.Time) (inc, exp []Line, warns []string, err
 	}
 
 	var ap []model.APTransaction
-	if err = db.Where("TRIM(COALESCE(so_code, '')) <> '' AND order_deadline >= ? AND order_deadline <= ?", from, to).Find(&ap).Error; err != nil {
+	if err = db.Where("order_deadline >= ? AND order_deadline <= ?", from, to).Find(&ap).Error; err != nil {
 		return
 	}
 
@@ -57,11 +57,11 @@ func load(db *gorm.DB, from, to time.Time) (inc, exp []Line, warns []string, err
 	}
 
 	if n1 > 0 {
-		warns = append(warns, fmt.Sprintf("%d baris pemasukan tanpa kode SO tidak dihitung", n1))
+		warns = append(warns, fmt.Sprintf("%d baris pemasukan tanpa kode SO tetap dihitung pada kelompok Tanpa kode SO", n1))
 	}
 
 	if n2 > 0 {
-		warns = append(warns, fmt.Sprintf("%d baris pengeluaran tanpa kode SO tidak dihitung", n2))
+		warns = append(warns, fmt.Sprintf("%d baris pengeluaran tanpa kode SO tetap dihitung pada kelompok Tanpa kode SO", n2))
 	}
 	return
 }
@@ -87,18 +87,12 @@ func groupBySO(inc, exp []Line) []SOGroup {
 	}
 
 	for _, l := range inc {
-		if strings.TrimSpace(l.SO) == "" {
-			continue
-		}
-		g := get(l.SO)
+		g := get(strings.TrimSpace(l.SO))
 		g.Income = append(g.Income, l)
 		g.TotalIn = g.TotalIn.Add(l.Amount)
 	}
 	for _, l := range exp {
-		if strings.TrimSpace(l.SO) == "" {
-			continue
-		}
-		g := get(l.SO)
+		g := get(strings.TrimSpace(l.SO))
 		g.Expense = append(g.Expense, l)
 		g.TotalOut = g.TotalOut.Add(l.Amount)
 	}
@@ -114,4 +108,11 @@ func groupBySO(inc, exp []Line) []SOGroup {
 		return out[i].SO < out[j].SO
 	})
 	return out
+}
+
+func soLabel(code string) string {
+	if strings.TrimSpace(code) == "" {
+		return "Tanpa kode SO"
+	}
+	return code
 }

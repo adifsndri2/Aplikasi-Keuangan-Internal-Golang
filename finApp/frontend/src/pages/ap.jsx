@@ -4,7 +4,7 @@ import { rupiah, tgl } from '../format'
 
 const columns = [
     { key: 'document_no', label: 'Order Reference' },
-    { key: 'so_code', label: 'Kode SO', render: (v) => v || <span className='mute'> Tanpa SO </span>},
+    { key: 'so_code', label: 'Kode SO', render: (v) => v || <span className='mute'>Tanpa kode SO</span>},
     { key: 'vendor_name', label: 'Vendor'},
     { key: 'buyer_name', label: 'Buyer' },
     { key: 'sales_name', label: 'Sales', listOnly: true },
@@ -15,16 +15,15 @@ const columns = [
 ]
 
 const filters = [
-    { name: 'start_date', label: 'Tanggal Mulai (Order Deadline)', type: 'date' },
-    { name: 'end_date', label: 'Tanggal Akhir (Order Deadline', type: 'date' },
-    {name: 'party', label: 'Vendor'},
-    { name: 'sales', label: 'Sales' },
-    { name: ' status', label: 'Status dokumen' },
-    { name: 'payment_status', label: 'Status bayar', options: ['Paid', 'Not Paid', '-'] },
-    { name: 'so', label: 'Kode SO',}
+    { name: 'start_date', label: 'Dari tanggal Order Deadline', displayLabel: 'Dari', type: 'date', column: 'order_deadline' },
+    { name: 'end_date', label: 'Sampai tanggal Order Deadline', displayLabel: 'Sampai', type: 'date', column: 'order_deadline' },
+    { name: 'party', label: 'Vendor', type: 'search', placeholder: 'Cari vendor', column: 'vendor_name' },
+    { name: 'status', label: 'Status dokumen', type: 'search', placeholder: 'Cari status', column: 'document_status' },
+    { name: 'payment_status', label: 'Status bayar', options: ['Paid', 'Not Paid', '-'], column: 'payment_status' },
+    { name: 'so', label: 'Kode SO', type: 'search', placeholder: 'Cari kode SO', column: 'so_code' }
 ]
 
-const hint = 'Kode SO dibaca dari awal kolom Activites (SO0017 dan SO0017 sama sama menjadi SO0017). ' + 'Semua baris ber-kode SO dihitung, apapun statusnya (RFQ, Quotation, Internal). ' + 'Baris tanpa kode SO tidak dihitung di laporan. Paid atau Not Paid hanyal label, kosong tampil -. '
+const hint = 'Kode SO dibaca dari awal kolom Activities (contoh: SO0017). Semua baris dihitung apa pun statusnya. Baris tanpa kode SO tetap dihitung di laporan dan dikelompokkan sebagai Tanpa kode SO. Paid atau Not Paid hanya label, kosong tampil -. '
 
 export default function AccountPayable() {
     return (

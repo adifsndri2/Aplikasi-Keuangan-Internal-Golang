@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "../auth";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 
 export default function Login() {
     const { user, login } = useAuth()
@@ -21,14 +21,14 @@ export default function Login() {
 
     return (
         <div className='login'> 
-            <form className='c' onSubmit={submit}>    
-                <h1>Sistem Keuangan</h1> 
-                {error && <div className='err'>{error}</div>} 
-                <label>Email</label> 
-                <input type='email' value={email} required autoFocus onChange={(e) => setEmail(e.target.value)} />
-                <label>Password</label> 
-                <input type='password' value={password} required onChange={(e) => setPassword(e.target.value)} /> 
-                <button className='p' style={{ marginTop: 16, width: '100%', justifyContent: 'center' }} disabled={busy}> {busy ? 'Masuk...' : 'Masuk'} 
+            <form className='c' onSubmit={submit} aria-labelledby='login-title'>
+                <h1 id='login-title'>Sistem Keuangan</h1>
+                {error && <div className='err' role='alert'>{error}</div>}
+                <label htmlFor='login-email'>Email</label>
+                <input id='login-email' name='email' type='email' autoComplete='username' spellCheck={false} value={email} required autoFocus onChange={(e) => setEmail(e.target.value)} />
+                <label htmlFor='login-password'>Password</label>
+                <input id='login-password' name='password' type='password' autoComplete='current-password' value={password} required onChange={(e) => setPassword(e.target.value)} />
+                <button className='p' type='submit' style={{ marginTop: 16, width: '100%', justifyContent: 'center' }} disabled={busy}> {busy ? 'Masuk...' : 'Masuk'}
                 </button> 
             </form> 
         </div> 

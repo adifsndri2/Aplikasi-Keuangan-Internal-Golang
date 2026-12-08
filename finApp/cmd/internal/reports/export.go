@@ -37,7 +37,7 @@ func dash(s string) string {
  }
 
 func (r Result) Export() XTable {
-	if r.Type == "profil-loss" {
+	if r.Type == "profit-loss" {
 		return r.exportPL()
 	}
 	return r.exportMonthly()
@@ -52,7 +52,7 @@ func (r Result) exportPL() XTable {
 		Columns : []string{"Kode SO", "Dokumen", "Tanggal", "Status", "Pemasukan", "Pengeluaran", "Selisih"}}
 
 		for _, g := range r.Groups {
-			x.add("group", []string{g.SO}, m(g.TotalIn), m(g.TotalOut), m(g.Diff))
+			x.add("group", []string{soLabel(g.SO)}, m(g.TotalIn), m(g.TotalOut), m(g.Diff))
 
 		for _, l := range g.Income {
 			x.add("line", []string{"", l.Doc + " (" + l.Party + ")", l.Date, dash(l.Status)},"", m(l.Amount), "")
@@ -81,7 +81,7 @@ func (r Result) exportMonthly() XTable {
 		x.add("group", []string{b.Period}, m(b.In), m(b.Out), m(b.Diff), m(b.Closing))
 
 		for _, g := range b.SOs {
-			x.add("sub", []string{"", g.SO}, m(g.TotalIn), m(g.TotalOut), m(g.Diff), "")
+			x.add("sub", []string{"", soLabel(g.SO)}, m(g.TotalIn), m(g.TotalOut), m(g.Diff), "")
 		for _, l := range g.Income { 
 			x.add("line", []string{"", "", l.Doc, l.Date, dash(l.Status)}, m(l.Amount), "", "", "")
 			}

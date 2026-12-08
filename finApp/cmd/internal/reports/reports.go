@@ -80,10 +80,11 @@ func ProfitLoss(db *gorm.DB, p Params, now time.Time) (Result, error) {
 		Warnings: warn,
 		Notes: []string{
 			"Pemasukan per Creation Date, pengeluaran per Order Deadline.",
-			"Semua baris ber-kode SO dihitung, apa pun statusnya. Paid atau Not Paid hanya label."}}
+			"Semua baris dihitung, apa pun statusnya. Baris tanpa kode SO dikelompokkan sebagai Tanpa kode SO.",
+			"Paid atau Not Paid hanya label."}}
 	for _, g := range groups {
 		result.Rows = append(result.Rows, map[string]any{
-			"period": g.SO,
+			"period": soLabel(g.SO),
 			"in":     g.TotalIn.StringFixed(2),
 			"out":    g.TotalOut.StringFixed(2),
 			"value":  g.Diff.StringFixed(2),

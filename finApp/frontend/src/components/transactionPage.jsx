@@ -24,7 +24,7 @@ export default function TransactionPage ({ module, title, uploadLabel, flow, hin
         }
         json(`/${module}?${qs}`)
             .then((d) => {if (!off) {  setData({  items: d.items || [], total: d.total }); setError('') } })
-                .catch((e) => {if (!off) setError(e.messege) })
+                .catch((e) => {if (!off) setError(e.message) })
                 .finally(() => {if (!off) setLoading(false) })
             return () => { off = true }
     }, [module, page, applied, tick])
@@ -33,6 +33,31 @@ export default function TransactionPage ({ module, title, uploadLabel, flow, hin
     const from = data.total === 0 ? 0 : (page - 1) * LIMIT + 1
     const to = Math.min(page * LIMIT, data.total)
     const set = (k, v) => setDraft((d) => ({ ...d,[k]: v }))
+
+    function renderFilter(f) {
+        return (
+            <div key={f.name}>
+                <label htmlFor={`${module}-${f.name}`}>{f.label}</label>
+                {f.options ? (
+                    <select id={`${module}-${f.name}`} name={f.name} value={draft[f.name]} onChange={(e) => set(f.name, e.target.value)}>
+                        <option value=''>Semua</option>
+                        {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                    </select>
+                ) : (
+                    <input
+                        id={`${module}-${f.name}`}
+                        name={f.name}
+                        type={f.type || 'text'}
+                        placeholder={f.placeholder}
+                        min={f.type === 'date' && f.name === 'end_date' ? draft.start_date : undefined}
+                        max={f.type === 'date' && f.name === 'start_date' ? draft.end_date : undefined}
+                        value={draft[f.name]}
+                        onChange={(e) => set(f.name, e.target.value)}
+                    />
+                )}
+            </div>
+        )
+    }
 
     function search(e) {
         e.preventDefault()
@@ -54,37 +79,28 @@ export default function TransactionPage ({ module, title, uploadLabel, flow, hin
             <ImportPanel module={module} title={title} uploadLabel={uploadLabel} flow={flow} hint={hint} columns={columns.filter((c) => !c.listOnly)} onCommitted={() => {setPage(1); setTick((n) => n + 1) }} />
 
             <div className='c'>
-                <h2> List Data ({data.total}) </h2>
-                <form onSubmit={search}>
-                    <div className='grid'>
-                        {filters.map((f) => (
-                            <div keys={f.name}>
-                                <label> {f.label} </label>
-                                {f.options ? (
-                                    <select value={draft[f.name]} onChange={(e) => set(f.name, e.target.value)}>
-                                        <option value=''> Semua </option>
-                                        {f.options.map((o) => <option key={o} value={o}>{o}</option> )}
-                                    </select>
-                                ) : (
-                                    <input type={f.type || 'text'} value={draft[f.name]}
-                                    onChange={(e) => set(f.name, e.target.value)} />
-                                )}
-                            </div>
-                        ))}
-                    </div>
-                    <div className='row' style={{ justifyContent: 'flex-start', marginTop: 12 }}>
-                        <button className='p'> Cari </button>
-                        <button type='button' className='o' onClick={reset}> Reset </button>
-                    </div>
-                </form>
+                <h2>List Data ({data.total})</h2>
+                <search aria-label={`Filter ${title}`}>
+                    <form onSubmit={search} aria-label={`Filter data ${title}`}>
+                        <div className='grid'>
+                            {filters.map(renderFilter)}
+                        </div>
+                        <div className='row' style={{ justifyContent: 'flex-start', marginTop: 12 }}>
+                            <button className='p' type='submit'>Terapkan Filter</button>
+                            <button type='button' className='o' onClick={reset}>Reset</button>
+                        </div>
+                    </form>
+                </search>
 
-                {error && <div className='err'>{error}</div>}
+                {error && <div className='err' role='alert'>{error}</div>}
 
-                <div className='scroll' style={{ marginTop: 12 }}>
+                <div className='scroll' style={{ marginTop: 12 }} tabIndex={0} role='region' aria-label={`Tabel data ${title}`}>
                     <table>
+                        <caption className='visually-hidden'>Daftar data {title}</caption>
                         <thead>
-                            <tr> 
-                                {columns.map((c) => <th key={c.key} className={c.right ? 'r' : ''}> {c.label} </th>)} </tr>
+                            <tr>
+                                {columns.map((c) => <th key={c.key} scope='col' className={c.right ? 'r' : ''}>{c.label}</th>)}
+                            </tr>
                         </thead>
                         <tbody>
                             {data.items.map((row) => (
@@ -97,22 +113,22 @@ export default function TransactionPage ({ module, title, uploadLabel, flow, hin
                                 </tr>
                             ))}
                             {!loading && data.items.length === 0 && (
-                                <tr> <td colSpan={columns.length} className='mute'> Tidak ada data. </td> </tr>
+                                <tr><td colSpan={columns.length} className='mute'>Tidak ada data.</td></tr>
                             )}
                         </tbody>
                     </table>
                 </div>
 
                 <div className='row' style={{ marginTop: 12 }}>
-                    <span className='mute'>
+                    <span className='mute' role='status' aria-live='polite'>
                         {loading ? 'Memuat...' : `menampilkan ${from} sampai ${to} dari ${data.total} (halaman ${page} dari ${pages})`}
                     </span>
                     <div className='row'>
-                        <button className='o' disabld={page <= 1} onClick={() => setPage(page - 1)}> 
+                        <button className='o' type='button' disabled={page <= 1} onClick={() => setPage(page - 1)}>
                             Sebelumnya
                         </button>
 
-                        <button className='o' disabled={page >= pages} onClick={() => setPage(page + 1)}>
+                        <button className='o' type='button' disabled={page >= pages} onClick={() => setPage(page + 1)}>
                             Berikutnya
                         </button>
                     </div>

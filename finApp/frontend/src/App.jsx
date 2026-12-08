@@ -8,7 +8,6 @@ import AccountPayable from "./pages/ap"
 import AccountReceivable from "./pages/ar"
 import Reports from "./pages/report"
 import Users from "./pages/user"
-import ChangePassword from "./pages/changePassword" 
 
 function Protected({ admin }){  
   const { user, ready } = useAuth()
@@ -30,7 +29,6 @@ export default function App() {
         <Route path='/laporan/forecast' element={<Reports key='forecast' kind='forecast' />} />
         <Route path='/laporan/profit-loss' element={<Reports key='profit-loss' kind='profit-loss' />} />
         <Route path='/laporan/cashflow' element={<Reports key='cashflow' kind='cashflow' />} />
-        <Route path='/password' element={<ChangePassword />} />
       </Route>
       <Route element={<Protected admin />}>
         <Route path='/user' element={<Users />} />

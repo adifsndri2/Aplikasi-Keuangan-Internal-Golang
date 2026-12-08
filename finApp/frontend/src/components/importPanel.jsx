@@ -21,12 +21,16 @@ export default function ImportPanel ({ module, title, uploadLabel, flow, hint, c
         const file = e.target.files[0]
         e.target.value = '' //mengizinkan file yang sama
         if (!file) return
+        setError('')
+        setPreview(null)
+        setFileName('')
+        setDone(null)
         if (!file.name.toLowerCase().endsWith('.xlsx') || file.size > 10 * 1024 *1024) {
-            setError(' File harus .xlsx, maksimal 10MB')
+            setError('File harus berformat .xlsx dan berukuran maksimal 10 MB.')
             return
         }
 
-        setBusy(true); setError(''); setDone(null); setMode('append')
+        setBusy(true); setMode('append')
         try {
             const form = new FormData()
             form.append('file', file)
@@ -58,36 +62,37 @@ export default function ImportPanel ({ module, title, uploadLabel, flow, hint, c
     const fresh = preview ? preview.valid - already : 0
     const step = preview ? 2 : done ? 3 : 1
     const st = (n, label) => (
-        <span key={n} className={step === n ? '' : 'mute'} style={{ fontWeight: step === n ? 600 : 400 }}> {n}. {label} </span>
+        <li key={n} className={step === n ? '' : 'mute'} aria-current={step === n ? 'step' : undefined}>
+            {n}. {label}
+        </li>
     )
 
     return (
-        <>
+        <section className='import-panel' aria-busy={busy}>
             <div className='row'>
                 <h1 style = {{ margin: 0 }}> {title} </h1>
                 <div className = 'row'>
-                    <button className = 'o' onClick = {() => download(`/${module}/template`, `template_${module}.xlsx`).catch((e) => setError(e.message))}> Download Template 
+                    <button className='o' type='button' disabled={busy} onClick={() => download(`/${module}/template`, `template_${module}.xlsx`).catch((e) => setError(e.message))}>
+                        Download Template
                     </button>
-                    <label className = 'btn p' style = {{ margin: 0, color: '#fff', fonstSize:14 }}>
+                    <label className='btn p upload-label'>
                         {busy ? 'Memproses...' : uploadLabel}
-                        <input type = 'file' accept='.xlsx' hidden onChange={pick} disabled={busy} />
+                        <input className='visually-hidden' type='file' name='file' accept='.xlsx' aria-label={uploadLabel} onChange={pick} disabled={busy} />
                     </label>
                 </div>
             </div>
-            <div className ='info'> {hint} </div>
-            <div className='c row' style={{ justifyContent: 'flex-start', gap:24, fontSize: 13}}>
-                {[st(1, 'Upload'), st(2, 'Preview dan validasi'), st(3, 'Konfirmasi import')]}
-            </div>
+            <div className='info'>{hint}</div>
+            <ol className='c import-steps' aria-label='Progres import'>
+                {st(1, 'Upload')}{st(2, 'Preview dan validasi')}{st(3, 'Konfirmasi import')}
+            </ol>
 
-            {error && <div className = 'err'> {error} </div>}
+            {error && <div className='err' role='alert'>{error}</div>}
 
             {done && (
-                <div className = 'c'> Import selesai (mode{MODE_LABEL[done.mode]}) : {done.inserted}
-                barus baru, {' '}
-
-                {done.updated} diperbarui, {done.skipped_duplicates} duplikat dilewati
-
-                {done.mode === 'replace' && `, ${done.deleted} baris lama dihapus`}.
+                <div className='c' role='status'>
+                    Import selesai ({MODE_LABEL[done.mode]}): {done.inserted} baris ditambahkan,
+                    {' '}{done.updated} diperbarui, {done.skipped_duplicates} duplikat dilewati
+                    {done.mode === 'replace' && `, ${done.deleted} baris lama dihapus`}.
                 </div>
             )}
 
@@ -95,8 +100,8 @@ export default function ImportPanel ({ module, title, uploadLabel, flow, hint, c
                 <div className = 'c'>
                     <div className = 'row'>
                         <h2> Preview import </h2>
-                        <span className = 'mute'> 
-                            Batch #{preview.batch_id} 
+                        <span className='mute'>
+                            Batch #{preview.batch_id} · {fileName}
                         </span>
                     </div>
                     <div className = 'row' style = {{  gap:12, alignItems: 'stretch' }}>
@@ -107,7 +112,7 @@ export default function ImportPanel ({ module, title, uploadLabel, flow, hint, c
                     </div>
                     {preview.without_so > 0 && (
                         <div className='warnbox'>
-                            {preview.without_so} barus tidak punya kode SO, Baris tetap bisa diimport, tetapi tidak dihitung di laporan.
+                            {preview.without_so} baris tidak punya kode SO. Baris tetap diimpor dan dihitung di laporan sebagai "Tanpa kode SO".
                             </div>
                     )}
 
@@ -124,11 +129,12 @@ export default function ImportPanel ({ module, title, uploadLabel, flow, hint, c
                     </div>
 
                     <p className={t.matched ? 'mute' : 'err'}>
-                        {t.matched ? 'Total di file sama dengan total baris valid ditambah baris di toalk.' : 'Ada baris yang terlewat atau tidak terbaca. Periksa file sebelum diimport.'}
+                        {t.matched ? 'Total di file sama dengan total baris valid dan baris yang ditolak.' : 'Ada baris yang terlewat atau tidak terbaca. Periksa file sebelum diimpor.'}
                     </p>
                     <h2 style= {{ marginTop: 16 }}> Isi file </h2>
-                    <div className ='scroll'>
+                        <div className='scroll' tabIndex={0} role='region' aria-label={`Preview data ${title}`}>
                         <table>
+                                <caption className='visually-hidden'>Preview impor {title}</caption>
                             <thead>
                                 <tr>
                                     <th>Baris</th>
@@ -156,34 +162,34 @@ export default function ImportPanel ({ module, title, uploadLabel, flow, hint, c
                     </div>
 
                     {preview.rows_truncated && (
-                        <p className='mute'> Hanya 500 barus pertama yang ditampilkan. Seluruh barus tetap di proses saat import </p>
+                        <p className='mute'>Hanya 500 baris pertama yang ditampilkan. Seluruh baris tetap diproses saat impor.</p>
                     )}
 
                     {(errors.length > 0 || warnings.length > 0) && (
                         <>
-                            <h2 style={{ marginTop:16 }}> Error ({errors.length }) dan Warning ({warnings.length}) </h2>
-                            <ul> {[...errors, ...warnings].map((m, i) => <li key={i}>{m} </li> )} </ul>
-
+                            <h2 style={{ marginTop: 16 }}>Error ({errors.length}) dan peringatan ({warnings.length})</h2>
+                            <ul>{[...errors, ...warnings].map((m, i) => <li key={i}>{m}</li>)}</ul>
                             <p className='mute'>
-                                Daftar dibatasi 20 barus per jenis oleh backend. Jumlah baris invalid yang sebenarnya ada di kartu di atas.
+                                Daftar dibatasi 20 baris per jenis oleh backend. Jumlah baris tidak valid yang sebenarnya ada di kartu di atas.
                             </p>
                         </>
                     )}
 
-                    <h2 style={{ marginTop: 16 }}> Mode Import </h2>
-                    <label className='opt'>
-                        <input type='radio' name='mode' checked={mode === 'append'} onChange={() => setMode('append')} />
-                        <span> Tambahkan : {fresh} baris baru ditambah, {already} duplikat (Order Refrence sama) dilewati </span>
-                    </label>
-                    <label className='opt'> 
-                        <input type='radio' name='mode' checked={mode === 'upsert'} onChange={() => setMode('upsert')} />
-                        <span> Perbarui : {fresh} baris bari ditambah, {already} baris yang sudah ada diperbarui berdasarkan Order Referance. </span>
-                    </label>
-                    <label className='opt'>
-                        <input type='radio' name='mode' disabled={role !== 'ADMIN'} checked={mode === 'replace'} onChange={() => setMode('replace')} />
-                        <span> Ganti seluruh data : hapus semua data lama, lalu isi dengan file ini. {role !== 'ADMIN' && ' (Khusus Admin)'} 
-                        </span>
-                    </label>
+                    <fieldset className='mode-options'>
+                        <legend>Mode Import</legend>
+                        <label className='opt'>
+                            <input type='radio' name='mode' checked={mode === 'append'} onChange={() => setMode('append')} />
+                            <span>Tambahkan: {fresh} baris baru ditambahkan, {already} duplikat (Order Reference sama) dilewati.</span>
+                        </label>
+                        <label className='opt'>
+                            <input type='radio' name='mode' checked={mode === 'upsert'} onChange={() => setMode('upsert')} />
+                            <span>Perbarui: baris baru ditambahkan, baris yang ada diperbarui berdasarkan Order Reference.</span>
+                        </label>
+                        <label className='opt'>
+                            <input type='radio' name='mode' disabled={role !== 'ADMIN'} checked={mode === 'replace'} onChange={() => setMode('replace')} />
+                            <span>Ganti seluruh data: hapus semua data lama, lalu isi dengan file ini. {role !== 'ADMIN' && '(Khusus Admin)'}</span>
+                        </label>
+                    </fieldset>
 
                     {mode === 'replace' && (
                         <div className='warnbox'>
@@ -192,15 +198,15 @@ export default function ImportPanel ({ module, title, uploadLabel, flow, hint, c
                     )}
 
                     <div className='row' style={{ justifyContent: 'flex-start', marginTop:16 }}>
-                        <button className='p' onClick={commit} disabled={busy || preview.valid === 0}>
+                        <button className='p' type='button' onClick={commit} disabled={busy || preview.valid === 0}>
                             Konfirmasi Input
                         </button>
-                        <button className='o' onClick={() => setPreview(null)} disabled={busy}> Batal</button>
+                        <button className='o' type='button' onClick={() => setPreview(null)} disabled={busy}>Batal</button>
                     </div>
 
                     {preview.valid === 0 && <p className='mute'> Tidak ada baris valid, tidak ada yang bisa diimpor.</p>}
                     </div>
                 )}
-        </>
+        </section>
     )
 }

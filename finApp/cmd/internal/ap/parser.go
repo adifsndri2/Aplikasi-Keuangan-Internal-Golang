@@ -126,7 +126,7 @@ func Parse(path string) ([]Row,  xl.Totals, error) {
 		}
 
 		if d.SOCode == "" {
-			warn ("Activities tidak diawali kode SO, baris tidak dihitung di laporan")
+			warn ("Activities tidak diawali kode SO, baris tetap dihitung di kelompok Tanpa kode SO")
 		}
 		tot.Row(d.DocumentTotal, totalOK, len(row.Errors) > 0)
 		row.Data = d
