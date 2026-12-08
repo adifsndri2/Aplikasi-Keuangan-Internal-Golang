@@ -32,7 +32,7 @@ func cors(origin string) gin.HandlerFunc {
 			c.Header("Access-Control-Allow-Origin", requestOrigin)
 			c.Header("Vary", "Origin")
 			c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
-			c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+			c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
 			c.Header("Access-Control-Expose-Headers", "Content-Disposition")
 		}
 		if c.Request.Method == http.MethodOptions {
@@ -72,6 +72,7 @@ func main() {
 	admin.GET("/users", auth.ListUsers(db))
 	admin.POST("/users", auth.CreateUser(db))
 	admin.PATCH("/users/:id", auth.PatchUser(db))
+	admin.DELETE("/users/:id", auth.DeleteUser(db))
 
 	apH := ap.New(db)
 	api.GET("/ap/template", apH.Template)

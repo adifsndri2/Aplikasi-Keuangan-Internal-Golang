@@ -81,7 +81,7 @@ func SeedAdmin(db *gorm.DB, email, password string, syncPassword bool) error {
 	if syncPassword && (email == "" || password == "") {
 		return errors.New("ADMIN_EMAIL dan ADMIN_PASSWORD wajib diisi saat ADMIN_PASSWORD_SYNC=true")
 	}
-	if email == "" || password == "" {
+	if email == "" {
 		return nil
 	}
 
@@ -89,17 +89,22 @@ func SeedAdmin(db *gorm.DB, email, password string, syncPassword bool) error {
 	var existing model.User
 	err := db.Where("email = ?", email).First(&existing).Error
 	if err == nil {
+		updates := map[string]any{"role": "ADMIN"}
 		if !syncPassword {
-			return nil
+			return db.Model(&existing).Updates(updates).Error
 		}
 		hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 		if err != nil {
 			return err
 		}
-		return db.Model(&existing).Update("password_hash", string(hash)).Error
+		updates["password_hash"] = string(hash)
+		return db.Model(&existing).Updates(updates).Error
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
+	}
+	if password == "" {
+		return nil
 	}
 
 	var count int64

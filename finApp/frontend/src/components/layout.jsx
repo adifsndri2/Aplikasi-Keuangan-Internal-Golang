@@ -22,7 +22,12 @@ export default function Layout() {
                         <NavLink to="/laporan/profit-loss" className={sub}>Laporan Laba Rugi</NavLink>
                         <NavLink to="/laporan/cashflow" className={sub}>Laporan Arus Kas</NavLink>
 
-                        {role === 'ADMIN' && <NavLink to="/user" className={cls}>Kelola User</NavLink>}
+                        {role === 'ADMIN' && (
+                            <>
+                                <div className="navlabel">Admin</div>
+                                <NavLink to="/user" className={cls}>Kelola User</NavLink>
+                            </>
+                        )}
                     </nav>
 
                     <div className="who">

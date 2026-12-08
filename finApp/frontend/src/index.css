@@ -304,6 +304,48 @@ button.p,
   line-height: 1.5;
 }
 
+.user-delete-dialog {
+  width: min(36rem, calc(100dvw - 2rem));
+  max-width: none;
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+  background: transparent;
+}
+
+.user-delete-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.user-delete-dialog::backdrop {
+  overflow: hidden;
+  background: rgb(15 23 42 / 55%);
+  overscroll-behavior: contain;
+}
+
+.user-delete-dialog .c {
+  margin: 0;
+}
+
+button.danger {
+  color: #fff;
+  background: var(--danger);
+}
+
+button.danger:hover:not(:disabled) {
+  background: #912018;
+}
+
+button.danger-outline {
+  color: var(--danger);
+  border-color: #f3b5ae;
+}
+
+button.danger-outline:hover:not(:disabled) {
+  border-color: #e39b92;
+  background: #fff2f0;
+}
+
 .stat {
   flex: 1 1 10rem;
   min-width: 0;
