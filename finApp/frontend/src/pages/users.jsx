@@ -3,7 +3,8 @@ import { json } from '../api'
 import { useAuth } from '../auth'
 import Badge from '../components/badge'
 
-const EMPTY_CREATE = { email: '', name: '', password: '', role: 'USER' }
+const ROLE_OPTIONS = ['PURCHASING', 'ACCOUNTING', 'ADMIN']
+const EMPTY_CREATE = { email: '', name: '', password: '', role: 'PURCHASING' }
 
 export default function Users() {
     const { user: me } = useAuth()
@@ -62,7 +63,7 @@ export default function Users() {
             name: user.name || '',
             email: user.email,
             password: '',
-            role: user.role,
+            role: ROLE_OPTIONS.includes(user.role) ? user.role : ROLE_OPTIONS[0],
         })
         setError('')
     }
@@ -146,19 +147,10 @@ export default function Users() {
                 >
                     Hapus
                 </button>
-                {user.role === 'ADMIN' ? (
-                    <button type='button' className='o' onClick={() => patch(user.id, { role: 'USER' })}>
-                        Jadikan USER
+                {user.role !== 'ADMIN' && (
+                    <button type='button' className='o' onClick={() => patch(user.id, { is_active: !user.is_active })}>
+                        {user.is_active ? 'Nonaktifkan' : 'Aktifkan'}
                     </button>
-                ) : (
-                    <>
-                        <button type='button' className='o' onClick={() => patch(user.id, { role: 'ADMIN' })}>
-                            Jadikan ADMIN
-                        </button>
-                        <button type='button' className='o' onClick={() => patch(user.id, { is_active: !user.is_active })}>
-                            {user.is_active ? 'Nonaktifkan' : 'Aktifkan'}
-                        </button>
-                    </>
                 )}
             </div>
         )
@@ -215,8 +207,9 @@ export default function Users() {
                             value={form.role}
                             onChange={(e) => set('role', e.target.value)}
                         >
-                            <option value='USER'>USER</option>
-                            <option value='ADMIN'>ADMIN</option>
+                            {ROLE_OPTIONS.map((role) => (
+                                <option key={role} value={role}>{role}</option>
+                            ))}
                         </select>
                     </div>
                 </div>
@@ -277,8 +270,9 @@ export default function Users() {
                                 value={editForm.role}
                                 onChange={(e) => setEdit('role', e.target.value)}
                             >
-                                <option value='USER'>USER</option>
-                                <option value='ADMIN'>ADMIN</option>
+                                {ROLE_OPTIONS.map((role) => (
+                                    <option key={role} value={role}>{role}</option>
+                                ))}
                             </select>
                         </div>
                     </div>

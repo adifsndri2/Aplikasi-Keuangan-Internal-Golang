@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/finApp/cmd/internal/auth"
 	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/finApp/cmd/internal/model"
 )
 
@@ -71,11 +72,22 @@ func (h *Handler) Generate(kind string) gin.HandlerFunc {
 	}
 }
 
+func canAccessReport(role, reportType string) bool {
+	if role == auth.RoleAdmin {
+		return true
+	}
+	return reportType == "forecast" && (role == auth.RolePurchasing || role == auth.RoleAccounting)
+}
+
 func (h *Handler) load(c *gin.Context) (model.Report, Result, bool) {
 	var rep model.Report
 	var res Result
 	if h.db.Where("id = ?", c.Param("id")).First(&rep).Error != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "laporan tidak ditemukan"})
+		return rep, res, false
+	}
+	if !canAccessReport(c.GetString("role"), rep.Type) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "akses ditolak untuk jenis laporan ini"})
 		return rep, res, false
 	}
 	if json.Unmarshal([]byte(rep.Result), &res) != nil {

@@ -119,15 +119,17 @@ func CreateUser(db *gorm.DB) gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		if in.Role != "ADMIN" {
-			in.Role = "USER"
+		role := strings.ToUpper(strings.TrimSpace(in.Role))
+		if !IsValidRole(role) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "role tidak valid"})
+			return
 		}
 
 		u := model.User{
 			Email:        strings.ToLower(strings.TrimSpace(in.Email)),
 			Name:         in.Name,
 			PasswordHash: hash,
-			Role:         in.Role,
+			Role:         role,
 			IsActive:     true,
 		}
 		if db.Create(&u).Error != nil {
@@ -200,11 +202,12 @@ func PatchUser(db *gorm.DB) gin.HandlerFunc {
 			updates["password_hash"] = hash
 		}
 		if in.Role != nil {
-			if *in.Role != "ADMIN" && *in.Role != "USER" {
+			role := strings.ToUpper(strings.TrimSpace(*in.Role))
+			if !IsValidRole(role) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "role tidak valid"})
 				return
 			}
-			updates["role"] = *in.Role
+			updates["role"] = role
 		}
 		if in.IsActive != nil {
 			updates["is_active"] = *in.IsActive

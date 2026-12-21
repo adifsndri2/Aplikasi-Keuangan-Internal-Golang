@@ -32,11 +32,18 @@ export function AuthProvider({children}) {
 }
 export const useAuth = () => useContext(Ctx)
 
-export function Protected({ children, admin = false }) {
+export const ROLE_LABELS = {
+    ADMIN: 'Admin',
+    PURCHASING: 'Purchasing',
+    ACCOUNTING: 'Accounting',
+}
+
+export function Protected({ children, admin = false, roles }) {
     const { user, role, ready } = useAuth()
 
     if (!ready) return <div className="empty" role="status">Memeriksa sesi...</div>
     if (!user) return <Navigate to="/login" replace />
-    if (admin && role !== "ADMIN") return <Navigate to="/" replace />
+    if (admin && role !== "ADMIN") return <Navigate to="/dashboard" replace />
+    if (roles && !roles.includes(role)) return <Navigate to="/dashboard" replace />
     return children
 }

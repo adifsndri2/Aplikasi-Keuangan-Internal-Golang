@@ -11,7 +11,7 @@ type User struct {
 	Email        string    `gorm:"size:120;uniqueIndex;not null" json:"email"`
 	Name         string    `gorm:"size:100" json:"name"`
 	PasswordHash string    `gorm:"size:100;not null" json:"-"`
-	Role         string    `gorm:"size:10;not null;default:USER" json:"role"` // ADMIN | USER
+	Role         string    `gorm:"size:20;not null;default:PURCHASING" json:"role"` // ADMIN | PURCHASING | ACCOUNTING
 	IsActive     bool      `gorm:"not null;default:true" json:"is_active"`
 	CreatedAt    time.Time `json:"-"`
 }

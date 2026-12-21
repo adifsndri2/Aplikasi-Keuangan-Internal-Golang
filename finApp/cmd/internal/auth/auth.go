@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -13,6 +14,21 @@ import (
 
 	"github.com/adifsndri2/Aplikasi-Keuangan-Internal-Golang/tree/develop/finApp/cmd/internal/model"
 )
+
+const (
+	RoleAdmin      = "ADMIN"
+	RolePurchasing = "PURCHASING"
+	RoleAccounting = "ACCOUNTING"
+)
+
+func IsValidRole(role string) bool {
+	switch role {
+	case RoleAdmin, RolePurchasing, RoleAccounting:
+		return true
+	default:
+		return false
+	}
+}
 
 type Claims struct {
 	UID uint `json:"uid"`
@@ -69,11 +85,20 @@ func Require(db *gorm.DB, secret string) gin.HandlerFunc {
 }
 
 func AdminOnly() gin.HandlerFunc {
+	return RequireRoles(RoleAdmin)
+}
+
+func RequireRoles(roles ...string) gin.HandlerFunc {
+	allowed := make(map[string]struct{}, len(roles))
+	for _, role := range roles {
+		allowed[role] = struct{}{}
+	}
 	return func(c *gin.Context) {
-		if c.GetString("role") != "ADMIN" {
-			c.AbortWithStatusJSON(403, gin.H{"error": "hanya Admin"})
+		if _, ok := allowed[c.GetString("role")]; !ok {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "akses ditolak untuk role ini"})
 			return
 		}
+		c.Next()
 	}
 }
 
